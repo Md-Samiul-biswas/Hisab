@@ -2,12 +2,304 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=overlays-content" />
     <meta name="theme-color" content="#059669" />
     <title>Budget Choice Bd - Business Hub (Live Sync v1.0.1)</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('icon.svg') }}" />
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}" />
     <link rel="manifest" href="{{ asset('manifest.webmanifest') }}" />
+    <style id="mobile-keyboard-overlay-styles">
+      :root {
+        --app-height: 100svh;
+        --kb-height: 0px;
+        --kb-layout-offset: 0px;
+      }
+      @supports not (height: 100svh) {
+        :root {
+          --app-height: 100vh;
+        }
+      }
+      @media (max-width: 767.98px) {
+        html,
+        body {
+          position: fixed !important;
+          top: 0 !important;
+          left: 0 !important;
+          right: 0 !important;
+          width: 100% !important;
+          height: var(--app-height) !important;
+          min-height: var(--app-height) !important;
+          max-height: var(--app-height) !important;
+          overflow: hidden !important;
+          overscroll-behavior: none !important;
+        }
+        #root {
+          position: fixed !important;
+          top: 0 !important;
+          left: 0 !important;
+          right: 0 !important;
+          width: 100% !important;
+          height: var(--app-height) !important;
+          max-height: var(--app-height) !important;
+          overflow: hidden !important;
+        }
+        #root > .h-screen {
+          height: var(--app-height) !important;
+          min-height: var(--app-height) !important;
+          max-height: var(--app-height) !important;
+        }
+        #root > .min-h-screen {
+          height: var(--app-height) !important;
+          min-height: var(--app-height) !important;
+          max-height: var(--app-height) !important;
+          overflow-y: auto !important;
+        }
+        /* Keep bottom nav and floating action buttons behind the keyboard instead of riding on top of it */
+        html.kb-open nav.fixed.bottom-0,
+        html.kb-open button.fixed.bottom-20,
+        html.kb-open #pathao-sync-btn {
+          transform: translate3d(0, var(--kb-layout-offset, 0px), 0) !important;
+          transition: none !important;
+        }
+        /* Anchor modal backdrops and viewport-relative containers to full screen height */
+        .fixed.inset-0 {
+          top: 0 !important;
+          bottom: auto !important;
+          height: var(--app-height) !important;
+        }
+        .h-\[100dvh\] {
+          height: var(--app-height) !important;
+        }
+        .max-h-screen {
+          max-height: var(--app-height) !important;
+        }
+        .max-h-\[92vh\] {
+          max-height: calc(var(--app-height) * 0.92) !important;
+        }
+        .max-h-\[90vh\] {
+          max-height: calc(var(--app-height) * 0.90) !important;
+        }
+        .max-h-\[85vh\] {
+          max-height: calc(var(--app-height) * 0.85) !important;
+        }
+        /* Allow inner scroll containers to scroll lower fields above the overlaid keyboard without moving the site */
+        html.kb-open main.overflow-y-auto {
+          padding-bottom: calc(max(var(--kb-height, 0px), env(keyboard-inset-height, 0px)) + 6rem) !important;
+        }
+        html.kb-open .fixed.inset-0 .overflow-y-auto {
+          padding-bottom: calc(max(var(--kb-height, 0px), env(keyboard-inset-height, 0px)) + 2rem) !important;
+        }
+        html.kb-open #root > .min-h-screen {
+          padding-bottom: calc(max(var(--kb-height, 0px), env(keyboard-inset-height, 0px)) + 2rem) !important;
+        }
+        /* Keep floating AI Chat box usable when actively typing inside it */
+        html.kb-open div.fixed.bottom-20:focus-within {
+          bottom: auto !important;
+          top: 0.75rem !important;
+          height: calc(var(--app-height) - max(var(--kb-height, 0px), env(keyboard-inset-height, 0px)) - 1.5rem) !important;
+          max-height: calc(var(--app-height) - max(var(--kb-height, 0px), env(keyboard-inset-height, 0px)) - 1.5rem) !important;
+        }
+      }
+    </style>
+    <script>
+      (function() {
+        var docEl = document.documentElement;
+
+        // 1. Instruct Chromium browsers to overlay the virtual keyboard on top of the website
+        if ('virtualKeyboard' in navigator) {
+          try {
+            navigator.virtualKeyboard.overlaysContent = true;
+          } catch (e) {}
+        }
+
+        // Refresh any previously installed PWA service worker so mobile clients get latest HTML
+        if ('serviceWorker' in navigator) {
+          try {
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              regs.forEach(function(reg) { reg.update(); });
+            });
+          } catch (e) {}
+        }
+
+        var appHeight = window.innerHeight || docEl.clientHeight || 0;
+        var lastWidth = window.innerWidth || docEl.clientWidth || 0;
+        if (appHeight > 0) {
+          docEl.style.setProperty('--app-height', appHeight + 'px');
+        }
+
+        function isEditable(el) {
+          if (!el || el === document.body || el === docEl) return false;
+          var tag = (el.tagName || '').toUpperCase();
+          if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+          if (tag === 'INPUT') {
+            var type = (el.type || 'text').toLowerCase();
+            return type !== 'button' && type !== 'submit' && type !== 'reset' && type !== 'checkbox' && type !== 'radio' && type !== 'file' && type !== 'range' && type !== 'color';
+          }
+          return el.isContentEditable === true;
+        }
+
+        function resetRootScroll() {
+          if (window.innerWidth >= 768) return;
+          if (window.scrollY !== 0 || window.scrollX !== 0) {
+            window.scrollTo(0, 0);
+          }
+          if (docEl.scrollTop !== 0) docEl.scrollTop = 0;
+          if (document.body && document.body.scrollTop !== 0) document.body.scrollTop = 0;
+        }
+
+        function unlockModals() {
+          var locked = document.querySelectorAll('[data-kb-modal-locked="true"]');
+          locked.forEach(function(overlay) {
+            overlay.removeAttribute('data-kb-modal-locked');
+            overlay.style.alignItems = '';
+            var card = overlay.firstElementChild;
+            if (card) {
+              card.style.marginTop = '';
+              card.style.marginBottom = '';
+            }
+          });
+        }
+
+        function findInnerScroller(el) {
+          var cur = el ? el.parentElement : null;
+          while (cur && cur !== document.body && cur !== docEl) {
+            var style = window.getComputedStyle(cur);
+            var oy = style.overflowY;
+            if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') {
+              return cur;
+            }
+            cur = cur.parentElement;
+          }
+          return null;
+        }
+
+        function ensureInputVisibleAboveKeyboard(kbHeight) {
+          if (window.innerWidth >= 768 || kbHeight <= 100) return;
+          var active = document.activeElement;
+          if (!isEditable(active)) return;
+
+          // Floating chat widget handles itself via CSS :focus-within
+          if (active.closest('div.fixed.bottom-20')) return;
+
+          // If inside a centered modal overlay without inner scroll container, lock its exact current top
+          // before adding bottom scroll margin so the modal does not jump by even 1px when keyboard opens
+          var modalOverlay = active.closest('.fixed.inset-0.overflow-y-auto');
+          if (modalOverlay && modalOverlay.firstElementChild) {
+            var card = modalOverlay.firstElementChild;
+            if (modalOverlay.getAttribute('data-kb-modal-locked') !== 'true') {
+              var cardRect = card.getBoundingClientRect();
+              var overlayRect = modalOverlay.getBoundingClientRect();
+              var padTop = parseFloat(window.getComputedStyle(modalOverlay).paddingTop) || 0;
+              var lockedTop = Math.max(0, (cardRect.top - overlayRect.top) + modalOverlay.scrollTop - padTop);
+              modalOverlay.setAttribute('data-kb-modal-locked', 'true');
+              modalOverlay.style.alignItems = 'flex-start';
+              card.style.marginTop = lockedTop + 'px';
+            }
+            card.style.marginBottom = (kbHeight + 32) + 'px';
+          }
+
+          var visibleBottom = appHeight - kbHeight;
+          var rect = active.getBoundingClientRect();
+          if (rect.bottom > visibleBottom - 16) {
+            var scroller = findInnerScroller(active);
+            if (scroller) {
+              var delta = rect.bottom - (visibleBottom - 24);
+              scroller.scrollTop += delta;
+            }
+          }
+        }
+
+        function syncViewportState() {
+          var curWidth = window.innerWidth || docEl.clientWidth || 0;
+          var curHeight = window.innerHeight || docEl.clientHeight || 0;
+
+          if (curWidth >= 768) {
+            appHeight = curHeight;
+            lastWidth = curWidth;
+            docEl.style.setProperty('--app-height', appHeight + 'px');
+            docEl.style.setProperty('--kb-height', '0px');
+            docEl.style.setProperty('--kb-layout-offset', '0px');
+            docEl.classList.remove('kb-open');
+            unlockModals();
+            return;
+          }
+
+          var widthChanged = Math.abs(curWidth - lastWidth) > 40;
+          if (widthChanged) {
+            lastWidth = curWidth;
+            appHeight = curHeight;
+          }
+
+          var vkHeight = 0;
+          if ('virtualKeyboard' in navigator && navigator.virtualKeyboard.boundingRect) {
+            vkHeight = navigator.virtualKeyboard.boundingRect.height || 0;
+          }
+          var vvHeight = window.visualViewport ? window.visualViewport.height : curHeight;
+          var activeEditable = isEditable(document.activeElement);
+
+          // Update baseline full screen height ONLY when keyboard is not shrinking the viewport
+          if (!widthChanged && vkHeight < 50) {
+            if (curHeight > appHeight) {
+              appHeight = curHeight;
+            } else if (!activeEditable && (appHeight - curHeight) < 100 && (appHeight - vvHeight) < 100) {
+              appHeight = curHeight;
+            }
+          }
+
+          var layoutShrink = Math.max(0, appHeight - curHeight);
+          var visualShrink = Math.max(0, appHeight - vvHeight);
+          var kbHeight = Math.round(Math.max(vkHeight, visualShrink, layoutShrink));
+          var isKbOpen = kbHeight > 100;
+
+          docEl.style.setProperty('--app-height', appHeight + 'px');
+          docEl.style.setProperty('--kb-height', (isKbOpen ? kbHeight : 0) + 'px');
+          docEl.style.setProperty('--kb-layout-offset', (isKbOpen ? layoutShrink : 0) + 'px');
+
+          if (isKbOpen) {
+            docEl.classList.add('kb-open');
+            resetRootScroll();
+            ensureInputVisibleAboveKeyboard(kbHeight);
+          } else {
+            docEl.classList.remove('kb-open');
+            unlockModals();
+            resetRootScroll();
+          }
+        }
+
+        window.addEventListener('resize', syncViewportState, { passive: true });
+        window.addEventListener('scroll', resetRootScroll, { passive: true });
+        window.addEventListener('orientationchange', function() {
+          setTimeout(function() {
+            lastWidth = 0;
+            syncViewportState();
+          }, 200);
+        }, { passive: true });
+
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', syncViewportState, { passive: true });
+          window.visualViewport.addEventListener('scroll', resetRootScroll, { passive: true });
+        }
+
+        if ('virtualKeyboard' in navigator) {
+          try {
+            navigator.virtualKeyboard.addEventListener('geometrychange', syncViewportState);
+          } catch (e) {}
+        }
+
+        document.addEventListener('focusin', function(e) {
+          if (isEditable(e.target)) {
+            resetRootScroll();
+            syncViewportState();
+            setTimeout(syncViewportState, 120);
+            setTimeout(syncViewportState, 300);
+          }
+        }, true);
+
+        document.addEventListener('focusout', function() {
+          setTimeout(syncViewportState, 100);
+        }, true);
+      })();
+    </script>
     <script>
       (function() {
         var originalFetch = window.fetch;
