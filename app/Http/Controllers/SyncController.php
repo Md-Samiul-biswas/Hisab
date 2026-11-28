@@ -17,6 +17,61 @@ class SyncController extends Controller
 
     private function upsertDoc(string $col, string $docId, array $data): void
     {
+        if ($col === 'team_members') {
+            $rawPass = isset($data['password']) ? trim((string) $data['password']) : '';
+            if ($rawPass !== '') {
+                if (
+                    !str_starts_with($rawPass, '$2y$') &&
+                    !str_starts_with($rawPass, '$2a$') &&
+                    !str_starts_with($rawPass, '$argon2')
+                ) {
+                    $data['password'] = password_hash($rawPass, PASSWORD_DEFAULT);
+                }
+                $data['hasPassword'] = true;
+            } else {
+                // Preserve existing stored password hash when updating other member fields
+                $existingRow = DB::table('sync_collections')
+                    ->where('collection_name', 'team_members')
+                    ->where('doc_id', $docId)
+                    ->first(['data_json']);
+
+                $existingPass = '';
+                if ($existingRow) {
+                    $existingArr = json_decode((string) $existingRow->data_json, true);
+                    if (is_array($existingArr) && !empty($existingArr['password'])) {
+                        $existingPass = (string) $existingArr['password'];
+                    }
+                }
+
+                if ($existingPass === '' && !empty($data['email'])) {
+                    $targetEmail = strtolower(trim((string) $data['email']));
+                    $allRows = DB::table('sync_collections')
+                        ->where('collection_name', 'team_members')
+                        ->get(['data_json']);
+                    foreach ($allRows as $r) {
+                        $arr = json_decode((string) $r->data_json, true);
+                        if (
+                            is_array($arr) &&
+                            !empty($arr['email']) &&
+                            strtolower(trim((string) $arr['email'])) === $targetEmail &&
+                            !empty($arr['password'])
+                        ) {
+                            $existingPass = (string) $arr['password'];
+                            break;
+                        }
+                    }
+                }
+
+                if ($existingPass !== '') {
+                    $data['password'] = $existingPass;
+                    $data['hasPassword'] = true;
+                } else {
+                    unset($data['password']);
+                    $data['hasPassword'] = false;
+                }
+            }
+        }
+
         DB::statement(
             'INSERT INTO `sync_collections` (`collection_name`, `doc_id`, `data_json`) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `data_json` = VALUES(`data_json`)',
             [$col, $docId, json_encode($data, JSON_UNESCAPED_UNICODE)]
@@ -35,6 +90,7 @@ class SyncController extends Controller
                 ], 401);
             }
 
+            $request->attributes->set('auth_user', $user);
             $action = (string) ($routeAction ?: $request->query('action') ?: $request->input('action', ''));
 
             if ($request->isMethod('get')) {
@@ -64,7 +120,9 @@ class SyncController extends Controller
     public function pull(): JsonResponse
     {
         $rows = SyncCollection::all(['collection_name', 'doc_id', 'data_json']);
-        $collections = [];
+        $collections = [
+            'team_members' => [],
+        ];
         $settingsDoc = null;
         $courierSettingsDoc = null;
 
@@ -82,6 +140,10 @@ class SyncController extends Controller
             if ($col === 'courier_settings' && $docId === 'global') {
                 $courierSettingsDoc = $parsed;
                 continue;
+            }
+            if ($col === 'team_members') {
+                $parsed['hasPassword'] = !empty($parsed['password']);
+                unset($parsed['password']);
             }
             if (!isset($collections[$col])) {
                 $collections[$col] = [];
@@ -101,6 +163,13 @@ class SyncController extends Controller
         ]);
     }
 
+    private function canManageTeam(Request $request): bool
+    {
+        $user = $request->attributes->get('auth_user');
+        $role = is_array($user) ? ($user['role'] ?? '') : '';
+        return $role === 'owner' || $role === 'admin';
+    }
+
     private function upsert(Request $request): JsonResponse
     {
         $col = trim((string) $request->input('collection', ''));
@@ -109,6 +178,10 @@ class SyncController extends Controller
 
         if (!$col || !is_array($data)) {
             return response()->json(['success' => false, 'error' => 'Collection and data are required'], 400);
+        }
+
+        if ($col === 'team_members' && !$this->canManageTeam($request)) {
+            return response()->json(['success' => false, 'error' => 'শুধুমাত্র অ্যাডমিন বা ম্যানেজার টিম মেম্বার পরিবর্তন করতে পারবেন।'], 403);
         }
 
         $this->upsertDoc($col, $docId, $data);
@@ -122,6 +195,10 @@ class SyncController extends Controller
 
         if (!$col || !is_array($items)) {
             return response()->json(['success' => false, 'error' => 'Collection and items array required'], 400);
+        }
+
+        if ($col === 'team_members' && !$this->canManageTeam($request)) {
+            return response()->json(['success' => true, 'count' => 0]);
         }
 
         DB::transaction(function () use ($col, $items) {
@@ -146,6 +223,10 @@ class SyncController extends Controller
             return response()->json(['success' => false, 'error' => 'Collection and id required'], 400);
         }
 
+        if ($col === 'team_members' && !$this->canManageTeam($request)) {
+            return response()->json(['success' => false, 'error' => 'শুধুমাত্র অ্যাডমিন বা ম্যানেজার টিম মেম্বার মুছতে পারবেন।'], 403);
+        }
+
         DB::table('sync_collections')
             ->where('collection_name', $col)
             ->where('doc_id', $docId)
@@ -159,6 +240,10 @@ class SyncController extends Controller
         $col = trim((string) $request->input('collection', ''));
         if (!$col) {
             return response()->json(['success' => false, 'error' => 'Collection required'], 400);
+        }
+
+        if ($col === 'team_members' && !$this->canManageTeam($request)) {
+            return response()->json(['success' => false, 'error' => 'অনুমতি নেই।'], 403);
         }
 
         DB::table('sync_collections')->where('collection_name', $col)->delete();
@@ -195,10 +280,14 @@ class SyncController extends Controller
             'assets' => 'assets',
         ];
 
+        $canManageTeam = $this->canManageTeam($request);
         $totalSaved = 0;
 
-        DB::transaction(function () use ($data, $map, &$totalSaved) {
+        DB::transaction(function () use ($data, $map, $canManageTeam, &$totalSaved) {
             foreach ($map as $payloadKey => $colName) {
+                if ($colName === 'team_members' && !$canManageTeam) {
+                    continue;
+                }
                 if (!empty($data[$payloadKey]) && is_array($data[$payloadKey])) {
                     foreach ($data[$payloadKey] as $item) {
                         if (!is_array($item) || empty($item['id'])) {

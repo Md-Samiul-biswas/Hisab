@@ -120,7 +120,41 @@ class AppAuthController extends Controller
     {
         self::ensureCoreTables();
         $token = self::extractToken($request);
-        return self::verifyAuthToken($token);
+        $decoded = self::verifyAuthToken($token);
+        if (!$decoded) {
+            return null;
+        }
+
+        $email = strtolower(trim((string) ($decoded['email'] ?? '')));
+        $ownerEmail = strtolower(trim((string) self::getAppSetting('admin_email', 'samiulbiswas016@gmail.com')));
+
+        if ($email === $ownerEmail) {
+            $decoded['role'] = 'owner';
+            return $decoded;
+        }
+
+        // Verify team member still exists and is active
+        $rows = DB::table('sync_collections')
+            ->where('collection_name', 'team_members')
+            ->get(['data_json']);
+
+        foreach ($rows as $row) {
+            $member = json_decode((string) $row->data_json, true);
+            if (
+                is_array($member) &&
+                !empty($member['email']) &&
+                strtolower(trim((string) $member['email'])) === $email
+            ) {
+                if (($member['status'] ?? 'active') !== 'active') {
+                    return null;
+                }
+                $decoded['role'] = (string) ($member['role'] ?? 'staff');
+                $decoded['displayName'] = (string) ($member['name'] ?? ($decoded['displayName'] ?? $email));
+                return $decoded;
+            }
+        }
+
+        return null;
     }
 
     public function handle(Request $request): JsonResponse
@@ -149,7 +183,7 @@ class AppAuthController extends Controller
             self::ensureCoreTables();
             $ownerEmail = self::getAppSetting('admin_email', 'samiulbiswas016@gmail.com');
             $passwordHash = self::getAppSetting('admin_password_hash');
-            $user = self::verifyAuthToken(self::extractToken($request));
+            $user = self::getAuthenticatedUser($request);
 
             return response()->json([
                 'success' => true,
@@ -279,13 +313,26 @@ class AppAuthController extends Controller
                 if (
                     is_array($member) &&
                     !empty($member['email']) &&
-                    strtolower(trim((string) $member['email'])) === $email &&
-                    ($member['status'] ?? 'active') === 'active'
+                    strtolower(trim((string) $member['email'])) === $email
                 ) {
-                    $memberPass = (string) ($member['password'] ?? '');
-                    $validPass = $memberPass !== ''
-                        ? ($password === $memberPass || password_verify($password, $memberPass))
-                        : password_verify($password, $passwordHash);
+                    if (($member['status'] ?? 'active') !== 'active') {
+                        return response()->json([
+                            'success' => false,
+                            'error' => 'এই একাউন্টের এক্সেস সাময়িকভাবে বন্ধ (Suspended) রাখা হয়েছে।',
+                        ], 403);
+                    }
+
+                    $memberPass = trim((string) ($member['password'] ?? ''));
+                    if ($memberPass === '') {
+                        return response()->json([
+                            'success' => false,
+                            'error' => 'এই ইউজারের পাসওয়ার্ড এখনো সেট করা হয়নি। অ্যাডমিন প্যানেলের Team -> Edit থেকে পাসওয়ার্ড সেট করুন।',
+                        ], 401);
+                    }
+
+                    $validPass = ($password === $memberPass)
+                        || password_verify($password, $memberPass)
+                        || Hash::check($password, $memberPass);
 
                     if ($validPass) {
                         RateLimiter::clear($throttleKey);
