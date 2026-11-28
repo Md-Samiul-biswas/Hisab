@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=overlays-content" />
     <meta name="theme-color" content="#059669" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Budget Choice" />
     <title>Budget Choice Bd - Business Hub (Live Sync v1.0.1)</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('icon.svg') }}" />
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}" />
@@ -57,7 +61,8 @@
         /* Keep bottom nav and floating action buttons behind the keyboard instead of riding on top of it */
         html.kb-open nav.fixed.bottom-0,
         html.kb-open button.fixed.bottom-20,
-        html.kb-open #pathao-sync-btn {
+        html.kb-open #pathao-sync-btn,
+        html.kb-open #pwa-install-banner {
           transform: translate3d(0, var(--kb-layout-offset, 0px), 0) !important;
           transition: none !important;
         }
@@ -102,6 +107,13 @@
       }
     </style>
     <script>
+      window.__deferredPwaPrompt = null;
+      window.addEventListener('beforeinstallprompt', function(e) {
+        e.preventDefault();
+        window.__deferredPwaPrompt = e;
+        window.dispatchEvent(new Event('pwa-install-ready'));
+      });
+
       (function() {
         var docEl = document.documentElement;
 
@@ -112,13 +124,13 @@
           } catch (e) {}
         }
 
-        // Refresh any previously installed PWA service worker so mobile clients get latest HTML
+        // Register PWA service worker so Chrome allows 1-click app installation
         if ('serviceWorker' in navigator) {
-          try {
-            navigator.serviceWorker.getRegistrations().then(function(regs) {
-              regs.forEach(function(reg) { reg.update(); });
-            });
-          } catch (e) {}
+          window.addEventListener('load', function() {
+            navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function(reg) {
+              reg.update();
+            }).catch(function() {});
+          });
         }
 
         var appHeight = window.innerHeight || docEl.clientHeight || 0;
@@ -599,13 +611,191 @@
           document.body.appendChild(floatBar);
         }
 
+        // --- Chrome / Mobile 1-Click PWA App Install System ---
+        var pwaInstalledFlag = false;
+
+        function isRunningStandalone() {
+          if (pwaInstalledFlag) return true;
+          try {
+            if (window.navigator.standalone === true) return true;
+            if (window.matchMedia && (
+              window.matchMedia('(display-mode: standalone)').matches ||
+              window.matchMedia('(display-mode: window-controls-overlay)').matches
+            )) {
+              return true;
+            }
+          } catch (e) {}
+          return false;
+        }
+
+        function removeAllPwaInstallUi() {
+          ['pwa-mobile-install-btn', 'pwa-desktop-install-btn', 'pwa-login-install-btn', 'pwa-install-banner', 'pwa-guide-modal'].forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el) el.remove();
+          });
+        }
+
+        function showPwaGuideModal() {
+          if (document.getElementById('pwa-guide-modal')) return;
+          var modal = document.createElement('div');
+          modal.id = 'pwa-guide-modal';
+          modal.className = 'fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4';
+          modal.innerHTML =
+            '<div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-neutral-200 space-y-3.5 text-neutral-900">' +
+              '<div class="flex items-center justify-between">' +
+                '<div class="flex items-center gap-2.5">' +
+                  '<img src="/pwa-192x192.png" alt="App Icon" class="w-10 h-10 rounded-xl shadow-xs border border-neutral-200" />' +
+                  '<div>' +
+                    '<div class="font-bold text-sm text-neutral-900">Budget Choice App ইনস্টল</div>' +
+                    '<div class="text-[11px] text-emerald-600 font-semibold">মোবাইল বা পিসিতে অ্যাপ হিসেবে ব্যবহার করুন</div>' +
+                  '</div>' +
+                '</div>' +
+                '<button type="button" id="pwa-guide-close" class="w-7 h-7 rounded-full bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-600 text-xs cursor-pointer">✕</button>' +
+              '</div>' +
+              '<div class="space-y-2.5 text-xs text-neutral-700 leading-relaxed">' +
+                '<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">' +
+                  '<div class="font-bold text-emerald-900 mb-1">📱 Android / Google Chrome থেকে:</div>' +
+                  '<p>Chrome ব্রাউজারের উপরের ডান কোণায় <strong>⋮ (Three Dots)</strong> মেনুতে ক্লিক করে <strong>"Install app"</strong> অথবা <strong>"Add to Home screen"</strong> সিলেক্ট করুন।</p>' +
+                '</div>' +
+                '<div class="p-3 rounded-xl bg-neutral-50 border border-neutral-200">' +
+                  '<div class="font-bold text-neutral-800 mb-1">💻 কম্পিউটার Chrome থেকে:</div>' +
+                  '<p>অ্যাড্রেস বারের ডান পাশে থাকা <strong>Install (📥)</strong> আইকনে অথবা <strong>⋮ → Cast, save, and share → Install page as app</strong>-এ ক্লিক করুন।</p>' +
+                '</div>' +
+                '<div class="p-3 rounded-xl bg-neutral-50 border border-neutral-200">' +
+                  '<div class="font-bold text-neutral-800 mb-1">🍏 iPhone (Safari) থেকে:</div>' +
+                  '<p>নিচের <strong>Share (⬆️)</strong> বাটনে ট্যাপ করে <strong>"Add to Home Screen"</strong> সিলেক্ট করুন।</p>' +
+                '</div>' +
+              '</div>' +
+              '<button type="button" id="pwa-guide-ok" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer transition">বুঝেছি</button>' +
+            '</div>';
+
+          document.body.appendChild(modal);
+          modal.addEventListener('click', function(e) {
+            if (e.target === modal || e.target.id === 'pwa-guide-close' || e.target.id === 'pwa-guide-ok') {
+              modal.remove();
+            }
+          });
+        }
+
+        function triggerPwaInstall() {
+          var promptEvent = window.__deferredPwaPrompt;
+          if (promptEvent) {
+            try {
+              promptEvent.prompt();
+              promptEvent.userChoice.then(function(choice) {
+                window.__deferredPwaPrompt = null;
+                if (choice && choice.outcome === 'accepted') {
+                  pwaInstalledFlag = true;
+                  removeAllPwaInstallUi();
+                } else {
+                  var banner = document.getElementById('pwa-install-banner');
+                  if (banner) banner.remove();
+                }
+              }).catch(function() {
+                window.__deferredPwaPrompt = null;
+              });
+              return;
+            } catch (e) {
+              window.__deferredPwaPrompt = null;
+            }
+          }
+          showPwaGuideModal();
+        }
+
+        var dlSvg = '<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M20 21H4"/></svg>';
+
+        function scanForPwaInstall() {
+          if (isRunningStandalone()) {
+            removeAllPwaInstallUi();
+            return;
+          }
+
+          // 1. Mobile top header Install button
+          var mobileSettingsBtn = document.querySelector('button[aria-label="Open settings"]');
+          if (mobileSettingsBtn && mobileSettingsBtn.parentNode && !document.getElementById('pwa-mobile-install-btn')) {
+            var mBtn = document.createElement('button');
+            mBtn.id = 'pwa-mobile-install-btn';
+            mBtn.type = 'button';
+            mBtn.title = 'Install App';
+            mBtn.className = 'flex items-center gap-1 px-2.5 py-1.5 bg-neutral-900 hover:bg-black text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors shrink-0 shadow-2xs';
+            mBtn.innerHTML = dlSvg + '<span>App</span>';
+            mBtn.addEventListener('click', triggerPwaInstall);
+            mobileSettingsBtn.parentNode.insertBefore(mBtn, mobileSettingsBtn.parentNode.firstChild);
+          }
+
+          // 2. Desktop header Install button
+          var desktopHeader = document.querySelector('header');
+          if (desktopHeader && desktopHeader.lastElementChild && !document.getElementById('pwa-desktop-install-btn')) {
+            var dBtn = document.createElement('button');
+            dBtn.id = 'pwa-desktop-install-btn';
+            dBtn.type = 'button';
+            dBtn.title = 'Install Budget Choice App';
+            dBtn.className = 'flex items-center gap-1.5 px-3 py-1.5 bg-neutral-900 hover:bg-black text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors shrink-0 shadow-2xs';
+            dBtn.innerHTML = dlSvg + '<span>Install App</span>';
+            dBtn.addEventListener('click', triggerPwaInstall);
+            desktopHeader.lastElementChild.insertBefore(dBtn, desktopHeader.lastElementChild.firstChild);
+          }
+
+          // 3. Login page Install button
+          var loginForm = document.querySelector('#root .bg-neutral-900 form');
+          if (loginForm && loginForm.parentNode && !document.getElementById('pwa-login-install-btn')) {
+            var lBtn = document.createElement('button');
+            lBtn.id = 'pwa-login-install-btn';
+            lBtn.type = 'button';
+            lBtn.className = 'mt-3 w-full py-2.5 px-4 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-emerald-500/40 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition shadow-xs';
+            lBtn.innerHTML = dlSvg + '<span>অ্যাপ হিসেবে ইনস্টল করুন (Install App)</span>';
+            lBtn.addEventListener('click', triggerPwaInstall);
+            loginForm.parentNode.insertBefore(lBtn, loginForm.nextSibling);
+          }
+
+          // 4. Smart 1-Click Banner when Chrome native prompt is ready
+          var dismissed = false;
+          try {
+            dismissed = sessionStorage.getItem('pwa_banner_dismissed') === '1';
+          } catch (e) {}
+
+          if (window.__deferredPwaPrompt && !dismissed && !document.getElementById('pwa-install-banner')) {
+            var banner = document.createElement('div');
+            banner.id = 'pwa-install-banner';
+            banner.className = 'fixed bottom-20 md:bottom-6 left-3 sm:left-6 z-40 flex items-center gap-2.5 bg-neutral-900/95 backdrop-blur text-white p-2.5 pr-3 rounded-2xl shadow-2xl border border-emerald-500/40 max-w-[300px]';
+            banner.innerHTML =
+              '<img src="/pwa-192x192.png" alt="App" class="w-9 h-9 rounded-xl shrink-0 border border-white/10" />' +
+              '<div class="min-w-0 flex-1">' +
+                '<div class="text-xs font-bold leading-tight truncate">Budget Choice App</div>' +
+                '<div class="text-[10px] text-neutral-300 truncate">১ ক্লিকে অ্যাপ ইনস্টল করুন</div>' +
+              '</div>' +
+              '<button type="button" id="pwa-banner-install" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer transition shrink-0">Install</button>' +
+              '<button type="button" id="pwa-banner-close" class="p-1 text-neutral-400 hover:text-white text-xs cursor-pointer shrink-0" aria-label="Close">✕</button>';
+
+            document.body.appendChild(banner);
+            var installAction = document.getElementById('pwa-banner-install');
+            var closeAction = document.getElementById('pwa-banner-close');
+            if (installAction) installAction.addEventListener('click', triggerPwaInstall);
+            if (closeAction) {
+              closeAction.addEventListener('click', function() {
+                try { sessionStorage.setItem('pwa_banner_dismissed', '1'); } catch (e) {}
+                banner.remove();
+              });
+            }
+          }
+        }
+
+        window.addEventListener('pwa-install-ready', scanForPwaInstall);
+        window.addEventListener('appinstalled', function() {
+          pwaInstalledFlag = true;
+          window.__deferredPwaPrompt = null;
+          removeAllPwaInstallUi();
+        });
+
         var observer = new MutationObserver(function() {
           scanForModal();
           scanForCourierSync();
+          scanForPwaInstall();
         });
         observer.observe(document.body, { childList: true, subtree: true });
         scanForModal();
         scanForCourierSync();
+        scanForPwaInstall();
       })();
     </script>
   </body>

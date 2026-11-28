@@ -1,1 +1,59 @@
-if(!self.define){let i,s={};const e=(e,a)=>(e=new URL(e+".js",a).href,s[e]||new Promise(s=>{if("document"in self){const i=document.createElement("script");i.src=e,i.onload=s,document.head.appendChild(i)}else i=e,importScripts(e),s()}).then(()=>{let i=s[e];if(!i)throw new Error(`Module ${e} didn’t register its module`);return i}));self.define=(a,n)=>{const l=i||("document"in self?document.currentScript.src:"")||location.href;if(s[l])return;let u={};const r=i=>e(i,l),o={module:{uri:l},exports:u,require:r};s[l]=Promise.all(a.map(i=>o[i]||r(i))).then(i=>(n(...i),u))}}define(["./workbox-9c191d2f"],function(i){"use strict";self.skipWaiting(),i.clientsClaim(),i.precacheAndRoute([{url:"registerSW.js",revision:"1872c500de691dce40960bb85481de07"},{url:"pwa-maskable-512x512.png",revision:"4d2a6c7c4ec492ddc2715b68ba2a288a"},{url:"pwa-512x512.png",revision:"4d2a6c7c4ec492ddc2715b68ba2a288a"},{url:"pwa-192x192.png",revision:"c85ff9f3ecc37b60632a0dfd1cd7eba2"},{url:"index.html",revision:"team-pass-v1-20261127"},{url:"icon.svg",revision:"01a092ee8ac6bd25dc87bdef3a79cf32"},{url:"apple-touch-icon.png",revision:"b8c911ff81aa151f96f877619ed658e9"},{url:"assets/index-Drto1qk2.js",revision:"team-pass-v1-20261127"},{url:"assets/index-BP-z-Fws.css",revision:null},{url:"assets/aistudio/image_f758f25f.png",revision:null},{url:"assets/aistudio/image_f1406e2b.png",revision:null},{url:"assets/aistudio/image_eeef1e88.png",revision:null},{url:"assets/aistudio/image_e952dc39.png",revision:null},{url:"assets/aistudio/image_e925f211.png",revision:null},{url:"assets/aistudio/image_e8f9858d.png",revision:null},{url:"assets/aistudio/image_e8d372d0.png",revision:null},{url:"assets/aistudio/image_e520f16e.png",revision:null},{url:"assets/aistudio/image_d9359112.png",revision:null},{url:"assets/aistudio/image_d4749f19.png",revision:null},{url:"assets/aistudio/image_cd9f3327.png",revision:null},{url:"assets/aistudio/image_c2cfa2ac.png",revision:null},{url:"assets/aistudio/image_c08a3804.png",revision:null},{url:"assets/aistudio/image_bb634184.png",revision:null},{url:"assets/aistudio/image_ba77e25a.png",revision:null},{url:"assets/aistudio/image_b9ad4524.png",revision:null},{url:"assets/aistudio/image_b562cb0e.png",revision:null},{url:"assets/aistudio/image_b532db6c.png",revision:null},{url:"assets/aistudio/image_ab2a2ca7.png",revision:null},{url:"assets/aistudio/image_aa73e24e.png",revision:null},{url:"assets/aistudio/image_a3355b99.png",revision:null},{url:"assets/aistudio/image_9f5b272b.png",revision:null},{url:"assets/aistudio/image_9b24fa66.png",revision:null},{url:"assets/aistudio/image_8e233cbd.png",revision:null},{url:"assets/aistudio/image_8a40299c.png",revision:null},{url:"assets/aistudio/image_81beeb4b.png",revision:null},{url:"assets/aistudio/image_7d2e9176.png",revision:null},{url:"assets/aistudio/image_7a316140.png",revision:null},{url:"assets/aistudio/image_793de2d6.png",revision:null},{url:"assets/aistudio/image_75f0f2a0.png",revision:null},{url:"assets/aistudio/image_6a35b7a3.png",revision:null},{url:"assets/aistudio/image_69ccfdb6.png",revision:null},{url:"assets/aistudio/image_68456c93.png",revision:null},{url:"assets/aistudio/image_64855455.png",revision:null},{url:"assets/aistudio/image_5dbab54d.png",revision:null},{url:"assets/aistudio/image_59920f56.png",revision:null},{url:"assets/aistudio/image_548508b6.png",revision:null},{url:"assets/aistudio/image_493c312f.png",revision:null},{url:"assets/aistudio/image_3bd30f72.png",revision:null},{url:"assets/aistudio/image_35e21330.png",revision:null},{url:"assets/aistudio/image_351c6202.png",revision:null},{url:"assets/aistudio/image_34dd4d05.png",revision:null},{url:"assets/aistudio/image_34b4b937.png",revision:null},{url:"assets/aistudio/image_2e51bc93.png",revision:null},{url:"assets/aistudio/image_2aa0a271.png",revision:null},{url:"assets/aistudio/image_1a7013a8.png",revision:null},{url:"assets/aistudio/image_19c88055.png",revision:null},{url:"assets/aistudio/image_180393ff.png",revision:null},{url:"assets/aistudio/image_125b3eb6.png",revision:null},{url:"assets/aistudio/image_0f06a6f9.png",revision:null},{url:"assets/aistudio/image_0d05c4ac.png",revision:null},{url:"assets/aistudio/image_0a316a84.png",revision:null},{url:"assets/aistudio/image_0975a341.png",revision:null},{url:"apple-touch-icon.png",revision:"b8c911ff81aa151f96f877619ed658e9"},{url:"icon.svg",revision:"01a092ee8ac6bd25dc87bdef3a79cf32"},{url:"pwa-192x192.png",revision:"c85ff9f3ecc37b60632a0dfd1cd7eba2"},{url:"pwa-512x512.png",revision:"4d2a6c7c4ec492ddc2715b68ba2a288a"},{url:"pwa-maskable-512x512.png",revision:"4d2a6c7c4ec492ddc2715b68ba2a288a"},{url:"manifest.webmanifest",revision:"0a688246021d356e9eef1b6d73752535"}],{}),i.cleanupOutdatedCaches(),i.registerRoute(new i.NavigationRoute(i.createHandlerBoundToURL("index.html")))});
+const CACHE_NAME = 'budget-choice-pwa-v3';
+const SHELL_ASSETS = [
+  '/manifest.webmanifest',
+  '/icon.svg',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/pwa-maskable-512x512.png',
+  '/apple-touch-icon.png',
+];
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(SHELL_ASSETS.map((url) => cache.add(url)))
+    )
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Always bypass cache for API & dynamic JSON endpoints
+  if (url.pathname.startsWith('/api/') || url.pathname === '/app-mode.json') {
+    return;
+  }
+
+  // Network-first for HTML navigation & versioned assets, fallback to cache if offline
+  event.respondWith(
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(req).then((cached) => cached || caches.match('/')))
+  );
+});
